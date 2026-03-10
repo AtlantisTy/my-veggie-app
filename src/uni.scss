@@ -1,0 +1,8 @@
+/* src/uni.scss */
+
+/* 引入 uView Plus 的核心功能样式和变量 */
+@import 'uview-plus/theme.scss';
+@import 'uview-plus/index.scss';
+
+/* 你可以在这里定义自己的全局变量，它们会覆盖 uView 的默认值 */
+// $u-main-color: #333;
