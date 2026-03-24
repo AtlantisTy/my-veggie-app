@@ -128,61 +128,142 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import { onLoad } from '@dcloudio/uni-app';
+import { API, request } from '@/config/api'
 
-// --- 数据准备 (实际开发可从首页通过 onLoad 参数传递，或再次请求 API) ---
+// --- 类型定义 ---
+interface VeggieFruit {
+  id: number
+  name: string
+  type: string
+  price: number
+  isLocal: boolean
+  seasonInfo: string
+  seasonStart: number
+  seasonEnd: number
+  cookingTip: string
+  nutrition: string
+  sweetLevel: string | null
+  image: string
+  createTime: string
+  updateTime: string
+  deleted: number
+}
 
-onLoad((options) => {
-  if (options.tab) {
-    currentTab.value = parseInt(options.tab)
-  }
-})
+interface CityRecommendation {
+  id: number
+  cityName: string
+  veggieFruitId: number
+  reason: string
+  sortOrder: number
+  createTime: string
+  updateTime: string
+  deleted: number
+}
 
-// 为了演示方便，这里直接复用之前的数据结构，实际项目中建议放在全局 store 或单独的文件中
+// --- 状态数据 ---
 const currentUser = reactive({ city: '上海' })
+const loading = ref(false)
 
-const localHotList = ref([
-  { name: '草头', reason: '酒香草头正嫩', image: 'https://images.unsplash.com/photo-1596363505729-4190a9506133?q=80&w=200', id: 1 },
-  { name: '蒜薹', reason: '蒜薹炒腊肉', image: 'https://copyright.bdstatic.com/vcg/creative/252949a84509212b11489c19d61ffdfe.jpg@wm_1,k_cGljX2JqaHdhdGVyLmpwZw==?q=80&w=200', id: 2 },
-  { name: '草莓', reason: '南汇草莓红了', image: 'https://images.unsplash.com/photo-1518635017498-87f514b751ba?q=80&w=200', id: 3 },
-  { name: '胡萝卜', reason: '清明前最鲜', image: 'https://plus.unsplash.com/premium_photo-1664527308326-e6e1c54db9ee?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MXx8JUU4JTgzJUExJUU4JTkwJTlEJUU1JThEJTlDfGVufDB8fDB8fHww?q=80&w=200', id: 4 },
-  { name: '白菜', reason: '营养又好吃', image: 'https://plus.unsplash.com/premium_photo-1702489575687-204529449d94?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MXx8Q2FiYmFnZXxlbnwwfHwwfHx8MA%3D%3D?q=80&w=200', id: 5 },
-])
+// 所有果蔬数据（用于根据ID查找）
+const allVeggieFruits = ref<VeggieFruit[]>([])
 
-const vegetables = ref([
-  { name: '春笋', price: 9.8, isLocal: true, seasonInfo: '春季限定', cookingTip: '油焖、炖肉', nutrition: '高纤维、低脂', image: 'https://images.unsplash.com/photo-1691053803737-7fbe52f5d70e?fm=jpg&q=60&w=3000&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D?q=80&w=300' },
-  { name: '菠菜', price: 4.5, isLocal: true, seasonInfo: '春菠最甜', cookingTip: '凉拌、做汤', nutrition: '补铁、维生素K', image: 'https://images.unsplash.com/photo-1576045057995-568f588f82fb?q=80&w=300' },
-  { name: '草头', price: 12.0, isLocal: true, seasonInfo: '时令野菜', cookingTip: '酒炒、圈子', nutrition: '清热解毒', image: 'https://images.unsplash.com/photo-1596363505729-4190a9506133?q=80&w=300' },
-  { name: '胡萝卜', price: 8.0, isLocal: false, seasonInfo: '清明前', cookingTip: '馄饨、炒蛋', nutrition: '明目、降压', image: 'https://plus.unsplash.com/premium_photo-1724849305142-498abc1f7b89?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8NXx8JUU4JTgzJUExJUU4JTkwJTlEJUU1JThEJTlDfGVufDB8fDB8fHww?q=80&w=200' },
-  { name: '芦笋', price: 15.0, isLocal: false, seasonInfo: '春季嫩芽', cookingTip: '清炒、烤制', nutrition: '抗癌、高蛋白', image: 'https://images.unsplash.com/photo-1518977676601-b53f82aba655?q=80&w=300' },
-  { name: '蚕豆', price: 6.5, isLocal: true, seasonInfo: '本地上市', cookingTip: '葱油、煮饭', nutrition: '健脑、补钙', image: 'https://images.unsplash.com/photo-1605402966404-ec40b9bd5009?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8Mnx8QnJvYWQlMjBiZWFuc3xlbnwwfHwwfHx8MA%3D%3D?q=80&w=300' },
-])
+// 本地人都在吃 (Top 热点) - 关联后的完整数据
+const localHotList = ref<(CityRecommendation & VeggieFruit)[]>([])
 
-const fruits = ref([
-  { name: '草莓', price: 18.8, sweetLevel: '⭐⭐⭐⭐', seasonInfo: '甜度巅峰', cookingTip: '直接吃、做酱', nutrition: '维C之王', image: 'https://images.unsplash.com/photo-1518635017498-87f514b751ba?q=80&w=300' },
-  { name: '圣女果', price: 6.8, sweetLevel: '⭐⭐⭐', seasonInfo: '四季常供', cookingTip: '沙拉、零食', nutrition: '番茄红素', image: 'https://images.unsplash.com/photo-1570543375343-63fe3d67761b?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8Mnx8Q2hlcnJ5JTIwVG9tYXRvZXN8ZW58MHx8MHx8fDA%3D?q=80&w=300' },
-  { name: '枇杷', price: 22.0, sweetLevel: '⭐⭐⭐⭐', seasonInfo: '早春第一果', cookingTip: '直接吃、熬膏', nutrition: '润肺止咳', image: 'https://images.unsplash.com/photo-1756670969537-7d3d521d9128?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8Nnx8TG9xdWF0fGVufDB8fDB8fHww?q=80&w=300' },
-  { name: '菠萝', price: 9.9, sweetLevel: '⭐⭐⭐⭐⭐', seasonInfo: '香气浓郁', cookingTip: '盐水泡、炒菜', nutrition: '助消化', image: 'https://images.unsplash.com/photo-1550258987-190a2d41a8ba?q=80&w=300' },
-  { name: '桑葚', price: 15.0, sweetLevel: '⭐⭐⭐', seasonInfo: '短暂上市', cookingTip: '直接吃、泡酒', nutrition: '花青素', image: 'https://images.unsplash.com/photo-1596363505729-4190a9506133?q=80&w=300' },
-  { name: '樱桃', price: 35.0, sweetLevel: '⭐⭐⭐⭐⭐', seasonInfo: '早熟品种', cookingTip: '直接吃', nutrition: '含铁丰富', image: 'https://plus.unsplash.com/premium_photo-1688671923138-ff74e0f9a810?w=600&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MXx8Y2hlcnJ5fGVufDB8fDB8fHww?q=80&w=300' },
-])
+// 应季蔬菜数据
+const vegetables = ref<VeggieFruit[]>([])
+
+// 应季水果数据
+const fruits = ref<VeggieFruit[]>([])
 
 // --- 状态逻辑 ---
 const tabs = ref([
-  { name: ' 本地都在吃', count: 0 }, // 数量可动态计算
+  { name: ' 本地都在吃', count: 0 },
   { name: '应季蔬菜', count: 0 },
   { name: '应季水果', count: 0 }
 ])
 
-// 初始化数量
-tabs.value[0].count = localHotList.value.length
-tabs.value[1].count = vegetables.value.length
-tabs.value[2].count = fruits.value.length
-
 const currentTab = ref(0)
 const showDetail = ref(false)
-const currentFood = ref<any>(null)
+const currentFood = ref<VeggieFruit | null>(null)
+
+// 根据ID查找果蔬详情
+const findVeggieFruitById = (id: number): VeggieFruit | undefined => {
+  return allVeggieFruits.value.find(item => item.id === id)
+}
+
+// 更新Tab数量
+const updateTabCounts = () => {
+  tabs.value[0].count = localHotList.value.length
+  tabs.value[1].count = vegetables.value.length
+  tabs.value[2].count = fruits.value.length
+}
+
+// 获取应季蔬菜列表
+const fetchVegetables = async () => {
+  try {
+    const data = await request<VeggieFruit[]>(API.VEGETABLES)
+    vegetables.value = data
+    allVeggieFruits.value.push(...data)
+  } catch (error) {
+    console.error('获取蔬菜列表失败:', error)
+  }
+}
+
+// 获取应季水果列表
+const fetchFruits = async () => {
+  try {
+    const data = await request<VeggieFruit[]>(API.FRUITS)
+    fruits.value = data
+    allVeggieFruits.value.push(...data)
+  } catch (error) {
+    console.error('获取水果列表失败:', error)
+  }
+}
+
+// 获取城市推荐列表
+const fetchCityRecommendations = async () => {
+  try {
+    const data = await request<CityRecommendation[]>(
+      `${API.CITY_RECOMMENDATIONS}?cityName=${encodeURIComponent(currentUser.city)}`
+    )
+    // 将推荐数据与果蔬详情关联
+    localHotList.value = data.map(rec => {
+      const veggieFruit = findVeggieFruitById(rec.veggieFruitId)
+      return {
+        ...rec,
+        ...veggieFruit
+      } as CityRecommendation & VeggieFruit
+    }).filter(item => item.id) // 过滤掉找不到对应果蔬的推荐
+  } catch (error) {
+    console.error('获取城市推荐失败:', error)
+  }
+}
+
+// 加载所有数据
+const loadAllData = async () => {
+  loading.value = true
+  // 先加载蔬菜、水果数据
+  await Promise.all([
+    fetchVegetables(),
+    fetchFruits()
+  ])
+  // 再加载城市推荐（依赖果蔬数据）
+  await fetchCityRecommendations()
+  // 更新Tab数量
+  updateTabCounts()
+  loading.value = false
+}
+
+onLoad((options?: Record<string, string>) => {
+  if (options?.tab) {
+    currentTab.value = parseInt(options.tab)
+  }
+  // 页面加载时获取数据
+  loadAllData()
+})
 
 const switchTab = (index: number) => {
   currentTab.value = index
@@ -190,15 +271,16 @@ const switchTab = (index: number) => {
   uni.pageScrollTo({ scrollTop: 0, duration: 0 })
 }
 
-const showFoodDetail = (item: any) => {
+const showFoodDetail = (item: VeggieFruit) => {
   currentFood.value = item
   showDetail.value = true
 }
 
 const copyName = () => {
   if (!currentFood.value) return
+  const foodName = currentFood.value.name
   uni.setClipboardData({
-    data: currentFood.value.name,
+    data: foodName,
     success: () => {
       uni.showToast({ title: '已复制，去APP搜索', icon: 'success' })
       showDetail.value = false
